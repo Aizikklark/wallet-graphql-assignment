@@ -14,7 +14,8 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
-    "lint": "eslint \"src/**/*.ts\" prisma.config.ts --fix"
+    "lint": "eslint \"src/**/*.ts\" prisma.config.ts --fix",
+    "test": "node tests/replica-withdraw.mjs"
   },
   "dependencies": {
     "@apollo/server": "^5.5.3",

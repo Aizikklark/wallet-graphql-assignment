@@ -1,32 +1,65 @@
 services:
   db:
-    image: postgres:19
+    image: postgres:17-alpine
     environment:
       POSTGRES_PASSWORD: postgres
     volumes:
-      - db-data:/var/lib/postgresql
+      - db-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 5s
       timeout: 5s
       retries: 10
 
-  app:
-    build: .
+  migrate:
+    build:
+      context: .
+      target: migrate
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/postgres
     depends_on:
       db:
         condition: service_healthy
 
+  app:
+    build:
+      context: .
+      target: runtime
+    scale: 2
+    environment:
+      PORT: "3000"
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/postgres
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:3000/graphql', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ query: '{ ping }' })
+          }).then(async (response) => {
+            if (!response.ok || (await response.json()).data?.ping !== 'pong') {
+              process.exitCode = 1;
+            }
+          }).catch(() => { process.exitCode = 1; });
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   nginx:
-    image: nginx:alpine
+    image: nginx:1.28-alpine
+    ports:
+      - "127.0.0.1:3000:80"
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
-    ports:
-      - "3000:80"
     depends_on:
-      - app
+      app:
+        condition: service_healthy
 
 volumes:
   db-data:
